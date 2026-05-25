@@ -300,8 +300,12 @@
                 html += `<div class="info-row"><span>📊 Diff Cell:</span><span class="info-value">${bms.diffCell} mV</span></div>`;
                 html += `<div class="info-row"><span>⬇️ Min Cell:</span><span class="info-value">${bms.minCell.toFixed(3)} V</span></div>`;
                 html += `<div class="info-row"><span>⬆️ Max Cell:</span><span class="info-value">${bms.maxCell.toFixed(3)} V</span></div>`;
-                html += `<div class="cycle-info">${cycleLabel}: ${bms.dischargeTimes}x</div>`;
-                html += `<div class="update-time">⏳ ${bms.lastUpdate}</div>`;
+                html += `<hr>`;
+                // Label cycle berbeda: ZTE = Battery Cycle, Huawei/Shoto = Discharge Times
+                html += `<div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:0.8em; color:#94a3b8;">
+                           <span>${cycleLabel}: ${bms.dischargeTimes}x</span>
+                           <span>&#128341; ${bms.lastUpdate}</span>
+                         </div>`;
             } else {
                 html += `<div class="soc-display" style="color:#64748b;">OFFLINE</div>`;
             }
