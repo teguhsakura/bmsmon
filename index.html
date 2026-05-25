@@ -270,11 +270,16 @@
     // ─────────────────────────────────────────────
     // GRID KARTU BMS
     // ─────────────────────────────────────────────
+    function socColor(soc) {
+        const hue = Math.round(soc * 1.2); // 0=merah(0°) → 50=biru(60°) → 100=hijau(120°)
+        return `hsl(${hue}, 85%, 50%)`;
+    }
     function updateBMSGrid(bmsList) {
         let html = '';
         bmsList.forEach(bms => {
             const cardClass   = bms.online ? 'bms-card' : 'bms-card offline';
             const statusClass = bms.online ? 'bms-status' : 'bms-status offline';
+            const color = socColor(bms.soc);
             // Label cycle berbeda per merk
             const cycleLabel  = isZTE(bms) ? 'Battery Cycle' : 'Discharge Times';
 
@@ -286,6 +291,9 @@
 
             if (bms.online) {
                 html += `<div class="soc-display">SOC: ${bms.soc}%</div>`;
+                html += `<div style="height:6px; background:#0f172a; border-radius:3px; overflow:hidden; margin:-4px 0 10px;">
+                            <div style="height:100%; width:${bms.soc}%; background:${color}; border-radius:3px; transition:width 0.4s ease;"></div>
+                         </div>`;
                 html += `<div class="info-row"><span>🔋 Voltage:</span><span class="info-value">${bms.voltage.toFixed(2)} V</span></div>`;
                 html += `<div class="info-row"><span>⚎ Current:</span><span class="info-value">${bms.current.toFixed(2)} A</span></div>`;
                 html += `<div class="info-row"><span>⚡ Power:</span><span class="info-value">${bms.power.toFixed(1)} W</span></div>`;
