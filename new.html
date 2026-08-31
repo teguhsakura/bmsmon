@@ -3,12 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>&#128267; MQTT BMS Baterai Dashboard</title>
+    <title>&#128267; BMS Baterai Dashboard</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="author" content="Teguh Sakura (teguh.sakura@yahoo.com)">
     <meta name="description" content="Dashboard BMS Monitoring real-time for Huawei, Shoto and ZTE">
 
-    <script src="./mqttws31.min.js"></script>
+    <!-- REVISI: ganti dari Paho (file lokal mqttws31.min.js, konek ke broker.emqx.io:8084)
+         ke mqtt.js via CDN, konek ke public.cloud.shiftr.io:443 (WSS).
+         Alasan: port 8084 EMQX kena blokir di jaringan Anda (bukti: request WebSocket
+         di DevTools "pending" selamanya, tidak pernah dibalas). shiftr.io pakai port 443
+         standar HTTPS yang hampir mustahil diblokir jaringan manapun. -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <link rel="icon" type="image/png" href="./icons/icon-192x192.png">
 
     <style>
@@ -160,11 +165,14 @@
     let client;
     let mqttName       = "";
 
+    // REVISI: pindah dari broker.emqx.io (port 8084/WSS, terblokir di jaringan Anda)
+    // ke public.cloud.shiftr.io (port 443/WSS, port HTTPS standar).
+    // !! Kalau nanti mau pakai instance shiftr.io pribadi (bukan yang publik/ramai-ramai),
+    // tinggal ganti user/pass jadi nama instance & token Anda sendiri.
     const mqttConfig = {
-        server: "broker.emqx.io",
-        port:   8084,
-        user:   "emqx",
-        pass:   "public"
+        url:  "wss://public.cloud.shiftr.io",
+        user: "public",
+        pass: "public"
     };
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -213,12 +221,11 @@
 
     // ─────────────────────────────────────────────
     // MQTT
-    // REVISI: siklus koneksi dibenahi supaya tidak menumpuk banyak objek
-    // Paho.MQTT.Client kalau gagal/retry berkali-kali (client lama sekarang
-    // di-disconnect dulu sebelum bikin yang baru, dan ada guard isConnecting
-    // supaya tidak ada 2 percobaan connect() jalan bersamaan). Broker publik
-    // seperti EMQX bisa membatasi/menolak sesi yang terlalu banyak melakukan
-    // percobaan koneksi bersamaan dari sumber yang sama.
+    // REVISI: library diganti dari Paho (mqttws31.min.js, WSS ke broker.emqx.io:8084)
+    // ke mqtt.js (WSS ke public.cloud.shiftr.io:443), karena port 8084 terbukti
+    // diblokir di jaringan Anda (request WebSocket "pending" selamanya di DevTools).
+    // Siklus koneksi tetap dijaga rapi: client lama di-end() dulu sebelum bikin yang
+    // baru, dan ada guard isConnecting supaya tidak ada 2 percobaan connect() bersamaan.
     // ─────────────────────────────────────────────
     let isConnecting = false;
 
@@ -239,28 +246,38 @@
         // Bersihkan client lama (kalau ada) supaya tidak ada koneksi/percobaan
         // sebelumnya yang masih menggantung di background saat retry
         if (client) {
-            try { client.disconnect(); } catch (e) { /* memang boleh gagal kalau belum sempat connect */ }
+            try { client.end(true); } catch (e) { /* memang boleh gagal kalau belum sempat connect */ }
         }
 
         const clientId = "web_client_" + Math.random().toString(16).substr(2, 8);
-        client = new Paho.MQTT.Client(mqttConfig.server, mqttConfig.port, "/mqtt", clientId);
-
-        client.onConnectionLost = onConnectionLost;
-        client.onMessageArrived = onMessageArrived;
-
-        client.connect({
-            useSSL:   true,
-            userName: mqttConfig.user,
+        client = mqtt.connect(mqttConfig.url, {
+            username: mqttConfig.user,
             password: mqttConfig.pass,
-            onSuccess: function() {
-                isConnecting = false;
-                onConnect();
-            },
-            onFailure: function(e) {
-                isConnecting = false;
-                console.warn("Koneksi MQTT Gagal: " + e.errorMessage + " - coba lagi dalam 5 detik...");
-                // REVISI: retry otomatis non-blocking (sebelumnya pakai alert() yang
-                // menghentikan JS sampai di-klik OK, jadi retry-nya jadi manual/tertunda)
+            clientId: clientId,
+            clean: true,
+            connectTimeout: 10000,
+            reconnectPeriod: 0 // retry diatur manual sendiri di bawah (konsisten dgn alur lain)
+        });
+
+        client.on('connect', function () {
+            isConnecting = false;
+            onConnect();
+        });
+
+        client.on('message', function (topic, payload) {
+            onMessageArrived(topic, payload.toString());
+        });
+
+        client.on('error', function (err) {
+            isConnecting = false;
+            console.warn("Koneksi MQTT Gagal: " + err.message + " - coba lagi dalam 5 detik...");
+            try { client.end(true); } catch (e) {}
+            setTimeout(connectMqtt, 5000);
+        });
+
+        client.on('close', function () {
+            if (!isConnecting) {
+                console.log("Koneksi MQTT terputus, coba lagi dalam 5 detik...");
                 setTimeout(connectMqtt, 5000);
             }
         });
@@ -277,23 +294,13 @@
         console.log("Connected & subscribed to: " + topicAuto + " dan " + topicInfo);
     }
 
-    function onConnectionLost(resp) {
-        isConnecting = false;
-        if (resp.errorCode !== 0) {
-            console.log("Koneksi Hilang: " + resp.errorMessage);
-            setTimeout(connectMqtt, 5000);
-        }
-    }
-
     // REVISI: routing pesan berdasarkan topic asalnya, bukan lagi 1 handler
-    // untuk 1 JSON gabungan.
-
-    function onMessageArrived(message) {
-        const topic = message.destinationName;
-
+    // untuk 1 JSON gabungan. (Signature disesuaikan ke gaya mqtt.js: topic & payload
+    // string terpisah, bukan 1 object "message" seperti Paho.)
+    function onMessageArrived(topic, payloadString) {
         // Topic info: payload TEKS biasa "ip,rssi,reserved,pollingFlag" (bukan JSON)
         if (topic === ("sysMon/" + mqttName + "/info/")) {
-            const parts = message.payloadString.split(",");
+            const parts = payloadString.split(",");
             document.getElementById('display-ip').textContent   = parts[0] || '---';
             document.getElementById('display-wifi').textContent = (parts[1] || '0') + " dBm";
             return;
@@ -301,7 +308,7 @@
 
         // Topic per-device: payload JSON untuk 1 baterai saja
         try {
-            const raw = JSON.parse(message.payloadString);
+            const raw = JSON.parse(payloadString);
             handleDevicePayload(raw);
         } catch (e) {
             console.error("Error parsing MQTT JSON dari topic " + topic + ":", e);
