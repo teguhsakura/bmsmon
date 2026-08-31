@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>&#128267; BMS Baterai Dashboard</title>
+    <title>&#128267; MQTT BMS Baterai Dashboard</title>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="author" content="Teguh Sakura (teguh.sakura@yahoo.com)">
     <meta name="description" content="Dashboard BMS Monitoring real-time for Huawei, Shoto and ZTE">
@@ -213,13 +213,34 @@
 
     // ─────────────────────────────────────────────
     // MQTT
+    // REVISI: siklus koneksi dibenahi supaya tidak menumpuk banyak objek
+    // Paho.MQTT.Client kalau gagal/retry berkali-kali (client lama sekarang
+    // di-disconnect dulu sebelum bikin yang baru, dan ada guard isConnecting
+    // supaya tidak ada 2 percobaan connect() jalan bersamaan). Broker publik
+    // seperti EMQX bisa membatasi/menolak sesi yang terlalu banyak melakukan
+    // percobaan koneksi bersamaan dari sumber yang sama.
     // ─────────────────────────────────────────────
+    let isConnecting = false;
+
     function startMonitoring() {
         mqttName = document.getElementById('inputMqttName').value.trim();
         if (!mqttName) return alert("Nama klien tidak boleh kosong!");
 
         document.getElementById('display-client-name').textContent = mqttName;
         document.getElementById('mqttNameModal').style.display = 'none';
+
+        connectMqtt();
+    }
+
+    function connectMqtt() {
+        if (isConnecting) return; // cegah percobaan connect() dobel menumpuk
+        isConnecting = true;
+
+        // Bersihkan client lama (kalau ada) supaya tidak ada koneksi/percobaan
+        // sebelumnya yang masih menggantung di background saat retry
+        if (client) {
+            try { client.disconnect(); } catch (e) { /* memang boleh gagal kalau belum sempat connect */ }
+        }
 
         const clientId = "web_client_" + Math.random().toString(16).substr(2, 8);
         client = new Paho.MQTT.Client(mqttConfig.server, mqttConfig.port, "/mqtt", clientId);
@@ -231,10 +252,16 @@
             useSSL:   true,
             userName: mqttConfig.user,
             password: mqttConfig.pass,
-            onSuccess: onConnect,
+            onSuccess: function() {
+                isConnecting = false;
+                onConnect();
+            },
             onFailure: function(e) {
-                alert("Koneksi MQTT Gagal: " + e.errorMessage);
-                document.getElementById('mqttNameModal').style.display = 'flex';
+                isConnecting = false;
+                console.warn("Koneksi MQTT Gagal: " + e.errorMessage + " - coba lagi dalam 5 detik...");
+                // REVISI: retry otomatis non-blocking (sebelumnya pakai alert() yang
+                // menghentikan JS sampai di-klik OK, jadi retry-nya jadi manual/tertunda)
+                setTimeout(connectMqtt, 5000);
             }
         });
     }
@@ -251,14 +278,16 @@
     }
 
     function onConnectionLost(resp) {
+        isConnecting = false;
         if (resp.errorCode !== 0) {
             console.log("Koneksi Hilang: " + resp.errorMessage);
-            setTimeout(startMonitoring, 3000);
+            setTimeout(connectMqtt, 5000);
         }
     }
 
     // REVISI: routing pesan berdasarkan topic asalnya, bukan lagi 1 handler
     // untuk 1 JSON gabungan.
+
     function onMessageArrived(message) {
         const topic = message.destinationName;
 
