@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>&#128267; MQTT BMS Baterai Dashboard</title>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="author" content="Teguh Sakura (teguh.sakura@yahoo.com)">
+    <meta name="description" content="Dashboard BMS Monitoring real-time for Huawei, Shoto and ZTE">
+
+    <script src="./mqttws31.min.js"></script>
+    <link rel="icon" type="image/png" href="./icons/icon-192x192.png">
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            padding: 10px;
+            padding-bottom: 100px;
+        }
+
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { color: white; margin: 20px 0; font-size: 1.8em; text-align: center; }
+        h2 { font-size: 1.3rem; color: #00ffff; margin-bottom: 15px; border-bottom: 1px solid #334155; padding-bottom: 8px; }
+
+        .card, .summary-card {
+            background: #1e293b; border-radius: 15px; padding: 20px;
+            margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2);
+            border: 1px solid #334151;
+        }
+
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+        .summary-item { text-align: center; padding: 15px; background: #0f172a; border-radius: 10px; border: 1px solid #334155; }
+        .summary-label { color: #94a3b8; font-size: 0.8em; margin-bottom: 5px; }
+        .summary-value { color: #00ffff; font-size: 1.3em; font-weight: bold; }
+
+        .bms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; }
+        .bms-card { background: #1e293b; border-radius: 15px; padding: 18px; border: 1px solid #334151; cursor: pointer; transition: 0.2s; }
+        .bms-card:hover { border-color: #00ffff; transform: translateY(-3px); }
+        .bms-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 10px; margin-bottom: 12px; }
+        .bms-title { font-weight: bold; color: #00ffff; }
+        .bms-status { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; }
+        .bms-status.offline { background: #ef4444; }
+        .bms-card.offline { opacity: 0.6; }
+
+        .soc-display { font-size: 1.8em; font-weight: bold; text-align: center; margin: 10px 0; color: #fff; }
+        .info-row { display: flex; justify-content: space-between; font-size: 0.9em; margin-bottom: 6px; color: #cbd5e1; }
+        .info-value { color: #fff; font-weight: 600; }
+        .cycle-info { font-size: 0.8em; color: #94a3b8; margin-top: 10px; text-align: center; }
+        .update-time { font-size: 0.7em; color: #64748b; text-align: center; margin-top: 5px; }
+
+        .btn-primary {
+            width: 100%; padding: 16px; font-size: 18px; font-weight: 800;
+            text-transform: uppercase; letter-spacing: 1px; background: #16a34a;
+            color: white; border: none; border-radius: 12px; cursor: pointer;
+            transition: all 0.2s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .btn-primary:active { transform: scale(0.98); background: #15803d; box-shadow: none; }
+
+        .modal { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); }
+        .modal-content { background: #1e293b; margin: 10px auto; width: 95%; max-width: 500px; border-radius: 15px; overflow: hidden; border: 1px solid #334155; display: flex; flex-direction: column; max-height: 90vh; }
+        .modal-header { padding: 15px; background: #334155; color: white; display: flex; justify-content: space-between; align-items: center; }
+        .modal-body { padding: 20px; overflow-y: auto; color: white; flex: 1; overscroll-behavior: contain; }
+
+        .detail-soc { text-align: center; margin-bottom: 20px; background: #0f172a; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
+        .detail-soc-large { font-size: 2.0em; font-weight: bold; color: white; }
+        .detail-two-column { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .detail-card { background: #0f172a; padding: 15px; border-radius: 10px; margin-bottom: 10px; border: 1px solid #334155; }
+        .detail-title { color: #667eea; font-weight: bold; margin-bottom: 5px; font-size: 0.9em; }
+        .detail-value-large { font-size: 1.2em; font-weight: bold; color: white; }
+        .detail-row { display: flex; justify-content: space-between; font-size: 0.85em; padding: 5px 8px; border-bottom: 1px solid #1e293b; }
+        .detail-row:last-child { border-bottom: none; }
+
+        .cell-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 15px; }
+        .cell-item { background: #1e293b; padding: 10px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
+        .cell-num { display: block; font-size: 0.7em; color: #94a3b8; margin-bottom: 3px; }
+        .cell-volt { font-weight: bold; font-family: monospace; }
+
+        /* Badge merk di header modal */
+        .merk-badge {
+            font-size: 0.7em; padding: 2px 8px; border-radius: 10px;
+            font-weight: bold; margin-left: 8px; vertical-align: middle;
+        }
+        .merk-zte    { background: #1d4ed8; color: #bfdbfe; }
+        .merk-huawei { background: #065f46; color: #6ee7b7; }
+        .merk-shoto  { background: #7c2d12; color: #fed7aa; }
+
+        .footer { text-align: center; padding: 25px; margin-top: 40px; border-top: 1px solid #334155; color: #94a3b8; }
+        .footer-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 20px; margin-top: 15px; }
+        .footer-links a { color: #00ffff; text-decoration: none; font-weight: 500; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<!-- Modal input nama klien -->
+<div id="mqttNameModal" class="modal" style="display:flex; align-items:center; justify-content:center;">
+    <div class="modal-content" style="max-width:350px; padding:20px; text-align:center;">
+        <h3>🔌 Koneksi BMS Monitoring System</h3>
+        <br>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:15px;">Masukkan <b>Nama klien</b> untuk memulai monitoring</p>
+        <input type="text" id="inputMqttName" placeholder="baterai.huawei.001" autofocus
+            style="width:100%; padding:15px; font-size:18px; font-weight:bold; text-align:center;
+                   border-radius:12px; border:2px solid #334155; background:#0f172a; color:#00ffff;
+                   outline:none; transition:border-color 0.3s; margin-bottom:20px;">
+        <br>
+        <button class="btn-primary" onclick="startMonitoring()">Mulai Monitoring</button>
+    </div>
+</div>
+
+<div class="container">
+    <h1>🔋 BMS Monitoring Dashboard</h1>
+    <div class="card">
+        <h2 style="text-align:center">Overall Summary</h2>
+        <div class="summary-grid" id="summary">
+            <div class="summary-item"><div class="summary-label">Avg Voltage</div><div class="summary-value">-</div></div>
+            <div class="summary-item"><div class="summary-label">Avg SOC</div><div class="summary-value">-</div></div>
+            <div class="summary-item"><div class="summary-label">Total Current</div><div class="summary-value">-</div></div>
+            <div class="summary-item"><div class="summary-label">Total Power</div><div class="summary-value">-</div></div>
+        </div>
+    </div>
+    <div id="bmsGrid" class="bms-grid"></div>
+    <br><br>
+    <div class="card">
+        <div class="summary-grid">
+            <div class="summary-item"><div class="summary-label">Device IP</div><span id="display-ip">---</span></div>
+            <div class="summary-item"><div class="summary-label">WiFi Signal</div><span id="display-wifi">---</span></div>
+        </div>
+    </div>
+</div>
+
+<div class="footer">
+    <p>© 2026 Teguh Sakura</p>
+    <div class="footer-links">
+        <a href='https://teguhsakura.github.io/petunjuk/' target="_blank">&#10145; Tutorial Blynk</a>
+        <a href='mailto:teguh.sakura@yahoo.com' style="color:#00ff00;">✉️ <b>Email Support</b></a>
+        <a href='https://shopee.co.id/teguhfarm' target="_blank">🛒 <b>Shopee</b></a>
+    </div>
+    <div style="margin-top:15px; font-size:0.9em; color:#00ffff;">
+        Nama Klien: <span id="display-client-name" style="font-weight:bold; color:#fff;">-</span>
+    </div>
+</div>
+
+<!-- BMS Detail Modal -->
+<div id="modal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modalTitle">BMS Detail</h3>
+            <span style="cursor:pointer; font-size:28px;" onclick="closeModal()">&times;</span>
+        </div>
+        <div id="modalBody" class="modal-body"></div>
+    </div>
+</div>
+
+<script>
+    let currentData    = [];
+    let activeBmsIndex = -1;
+    let client;
+    let mqttName       = "";
+
+    const mqttConfig = {
+        server: "broker.emqx.io",
+        port:   8084,
+        user:   "emqx",
+        pass:   "public"
+    };
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // REVISI: PENGOLAHAN DATA MQTT DIUBAH TOTAL MENJADI PER-DEVICE
+    // (menyesuaikan firmware ESP32 yang sekarang publish 1 pesan kecil per
+    // baterai ke topic "sysMon/{mqttName}/AutoPoll/{alamat}", ditambah 1 pesan
+    // info ke "sysMon/{mqttName}/info/". TIDAK ADA LAGI 1 JSON gabungan "alldata").
+    //
+    // batteriesByAddr menyimpan state tiap device (key = alamat Modbus).
+    // Karena device OFFLINE tidak lagi dipublish sama sekali oleh firmware,
+    // status offline di sini dideteksi lewat TIMEOUT (tidak ada pesan baru
+    // selama OFFLINE_TIMEOUT_MS) - bukan dari field "online" di payload.
+    // ═══════════════════════════════════════════════════════════════════════
+    let batteriesByAddr = {};
+
+    // !! Sesuaikan kalau readInterval di firmware ESP32 Anda diubah jauh dari 14 detik.
+    // Nilai ini harus lebih besar dari readInterval firmware supaya device online yang
+    // sedang menunggu giliran baca tidak salah dianggap offline.
+    const OFFLINE_TIMEOUT_MS = 30000;
+
+    function getCurrentTimeHHMMSS() {
+        const now = new Date();
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        return `${h}:${m}:${s}`;
+    }
+
+    // ─────────────────────────────────────────────
+    // Helper: cek apakah unit ZTE
+    // REVISI: sekarang firmware selalu mengirim field "typeBattery" ("Huawei"/
+    // "Shoto"/"ZTE") di tiap payload per-device, jadi deteksi merk cukup baca
+    // field itu langsung (sebelumnya dicek dari ada/tidaknya field busCurrent,
+    // yang sekarang selalu ada di payload apa pun merknya).
+    // ─────────────────────────────────────────────
+    function isZTE(data) {
+        return (data.typeBattery || '').toUpperCase() === 'ZTE';
+    }
+
+    function getMerkBadge(bms) {
+        const t = (bms.typeBattery || '').toLowerCase();
+        if (t === 'zte') return '<span class="merk-badge merk-zte">ZTE</span>';
+        if (t === 'shoto') return '<span class="merk-badge merk-shoto">Shoto</span>';
+        return '<span class="merk-badge merk-huawei">Huawei</span>';
+    }
+
+    // ─────────────────────────────────────────────
+    // MQTT
+    // REVISI: siklus koneksi dibenahi supaya tidak menumpuk banyak objek
+    // Paho.MQTT.Client kalau gagal/retry berkali-kali (client lama sekarang
+    // di-disconnect dulu sebelum bikin yang baru, dan ada guard isConnecting
+    // supaya tidak ada 2 percobaan connect() jalan bersamaan). Broker publik
+    // seperti EMQX bisa membatasi/menolak sesi yang terlalu banyak melakukan
+    // percobaan koneksi bersamaan dari sumber yang sama.
+    // ─────────────────────────────────────────────
+    let isConnecting = false;
+
+    function startMonitoring() {
+        mqttName = document.getElementById('inputMqttName').value.trim();
+        if (!mqttName) return alert("Nama klien tidak boleh kosong!");
+
+        document.getElementById('display-client-name').textContent = mqttName;
+        document.getElementById('mqttNameModal').style.display = 'none';
+
+        connectMqtt();
+    }
+
+    function connectMqtt() {
+        if (isConnecting) return; // cegah percobaan connect() dobel menumpuk
+        isConnecting = true;
+
+        // Bersihkan client lama (kalau ada) supaya tidak ada koneksi/percobaan
+        // sebelumnya yang masih menggantung di background saat retry
+        if (client) {
+            try { client.disconnect(); } catch (e) { /* memang boleh gagal kalau belum sempat connect */ }
+        }
+
+        const clientId = "web_client_" + Math.random().toString(16).substr(2, 8);
+        client = new Paho.MQTT.Client(mqttConfig.server, mqttConfig.port, "/mqtt", clientId);
+
+        client.onConnectionLost = onConnectionLost;
+        client.onMessageArrived = onMessageArrived;
+
+        client.connect({
+            useSSL:   true,
+            userName: mqttConfig.user,
+            password: mqttConfig.pass,
+            onSuccess: function() {
+                isConnecting = false;
+                onConnect();
+            },
+            onFailure: function(e) {
+                isConnecting = false;
+                console.warn("Koneksi MQTT Gagal: " + e.errorMessage + " - coba lagi dalam 5 detik...");
+                // REVISI: retry otomatis non-blocking (sebelumnya pakai alert() yang
+                // menghentikan JS sampai di-klik OK, jadi retry-nya jadi manual/tertunda)
+                setTimeout(connectMqtt, 5000);
+            }
+        });
+    }
+
+    // REVISI: subscribe ke 2 topic terpisah (bukan 1 topic "alldata" lagi)
+    // - sysMon/{mqttName}/AutoPoll/#  -> data tiap device (payload JSON kecil per device)
+    // - sysMon/{mqttName}/info/       -> info ringkas (payload teks "ip,rssi,0,pollingFlag")
+    function onConnect() {
+        const topicAuto = "sysMon/" + mqttName + "/AutoPoll/#";
+        const topicInfo = "sysMon/" + mqttName + "/info/";
+        client.subscribe(topicAuto);
+        client.subscribe(topicInfo);
+        console.log("Connected & subscribed to: " + topicAuto + " dan " + topicInfo);
+    }
+
+    function onConnectionLost(resp) {
+        isConnecting = false;
+        if (resp.errorCode !== 0) {
+            console.log("Koneksi Hilang: " + resp.errorMessage);
+            setTimeout(connectMqtt, 5000);
+        }
+    }
+
+    // REVISI: routing pesan berdasarkan topic asalnya, bukan lagi 1 handler
+    // untuk 1 JSON gabungan.
+
+    function onMessageArrived(message) {
+        const topic = message.destinationName;
+
+        // Topic info: payload TEKS biasa "ip,rssi,reserved,pollingFlag" (bukan JSON)
+        if (topic === ("sysMon/" + mqttName + "/info/")) {
+            const parts = message.payloadString.split(",");
+            document.getElementById('display-ip').textContent   = parts[0] || '---';
+            document.getElementById('display-wifi').textContent = (parts[1] || '0') + " dBm";
+            return;
+        }
+
+        // Topic per-device: payload JSON untuk 1 baterai saja
+        try {
+            const raw = JSON.parse(message.payloadString);
+            handleDevicePayload(raw);
+        } catch (e) {
+            console.error("Error parsing MQTT JSON dari topic " + topic + ":", e);
+        }
+    }
+
+    // REVISI: terima payload 1 device, hitung ulang statistik cell di sisi
+    // browser (min/max/diff/avg/index tertinggi-terendah), lalu simpan ke
+    // batteriesByAddr dan render ulang. Field yang BELUM dikirim firmware
+    // (dischargeAH, temperatur cell, discharge/charge limit) ditandai "-"
+    // supaya jelas terlihat belum tersedia, bukan angka 0 yang menyesatkan.
+    function handleDevicePayload(raw) {
+        const cellsRaw = Array.isArray(raw.cell_voltages) ? raw.cell_voltages : [];
+        const cellsV = cellsRaw.map(v => v / 1000);
+
+        let maxCell = -Infinity, minCell = Infinity, maxIdx = 0, minIdx = 0, total = 0;
+        cellsV.forEach((v, i) => {
+            total += v;
+            if (v > maxCell) { maxCell = v; maxIdx = i + 1; }
+            if (v < minCell) { minCell = v; minIdx = i + 1; }
+        });
+        const cellAvg  = cellsV.length ? (total / cellsV.length) : 0;
+        const diffCell = cellsV.length ? ((maxCell - minCell) * 1000) : 0;
+
+        const addr = raw.AddrBattery;
+        const voltage = Number(raw.bat_voltage) || 0;
+        const current = Number(raw.bat_current) || 0;
+
+        batteriesByAddr[addr] = {
+            address: addr,
+            typeBattery: raw.typeBattery,
+            name: `${raw.typeBattery} #${addr}`,
+            soc: Number(raw.SOC) || 0,
+            soh: Number(raw.SOH) || 0,
+            voltage: voltage,
+            busVoltage: Number(raw.bus_voltage) || 0,
+            current: current,
+            busCurrent: Number(raw.bus_current) || 0,
+            power: voltage * current,
+            cells: cellsV,
+            maxCell: cellsV.length ? maxCell : 0,
+            minCell: cellsV.length ? minCell : 0,
+            cellAvg: cellAvg,
+            diffCell: diffCell,
+            maxCellIndex: maxIdx,
+            minCellIndex: minIdx,
+            dischargeTimes: raw.cycle_count,
+            // !! Belum dikirim firmware saat ini -> ditandai "-" (lihat catatan di kode Arduino)
+            dischargeAH: '-',
+            avgCellTemp: '-',
+            minCellTemp: '-',
+            maxCellTemp: '-',
+            dischargeLimit: '-',
+            chargeLimit: '-',
+            envTemp: '-', temp1: '-', temp2: '-', temp3: '-', temp4: '-',
+            lastUpdate: getCurrentTimeHHMMSS(),
+            online: true,
+            lastSeen: Date.now()
+        };
+
+        rebuildAndRender();
+    }
+
+    // Susun ulang array currentData (dipakai juga oleh openModal via index),
+    // hitung summary dari device yang online saja, lalu render grid + modal aktif.
+    function rebuildAndRender() {
+        const list = Object.values(batteriesByAddr).sort((a, b) => a.address - b.address);
+        list.forEach((b, i) => b.index = i);
+        currentData = list;
+
+        updateSummary(computeSummary(list));
+        updateBMSGrid(list);
+
+        if (activeBmsIndex !== -1 && currentData[activeBmsIndex]) {
+            renderModal(currentData[activeBmsIndex]);
+        }
+    }
+
+    function computeSummary(list) {
+        const online = list.filter(b => b.online);
+        if (online.length === 0) {
+            return { avgVoltage: 0, avgSOC: 0, avgSOH: 0, totalCurrent: 0, totalPower: 0, onlineCount: 0 };
+        }
+        let sumV = 0, sumSOC = 0, sumSOH = 0, sumI = 0, sumP = 0;
+        online.forEach(b => {
+            sumV += b.voltage;
+            sumSOC += b.soc;
+            sumSOH += b.soh;
+            sumI += b.current;
+            sumP += b.power;
+        });
+        return {
+            avgVoltage: sumV / online.length,
+            avgSOC: sumSOC / online.length,
+            avgSOH: sumSOH / online.length,
+            totalCurrent: sumI,
+            totalPower: sumP,
+            onlineCount: online.length
+        };
+    }
+
+    // REVISI: karena device offline tidak lagi dipublish, status offline
+    // dideteksi lewat timeout (dicek berkala), lalu kartu tetap ditampilkan
+    // dengan status OFFLINE (bukan dihapus) - konsisten dengan tampilan
+    // "OFFLINE" yang sudah ada di updateBMSGrid().
+    setInterval(() => {
+        let changed = false;
+        Object.values(batteriesByAddr).forEach(b => {
+            if (b.online && (Date.now() - b.lastSeen > OFFLINE_TIMEOUT_MS)) {
+                b.online = false;
+                changed = true;
+            }
+        });
+        if (changed) rebuildAndRender();
+    }, 2000);
+
+    // ─────────────────────────────────────────────
+    // SUMMARY
+    // ─────────────────────────────────────────────
+    function updateSummary(s) {
+        const data = s || { avgVoltage:0, avgSOC:0, totalCurrent:0, totalPower:0, onlineCount:0 };
+        const off  = (!data.onlineCount || data.onlineCount === 0);
+        document.getElementById('summary').innerHTML = `
+            <div class="summary-item">
+                <div class="summary-label">Avg Voltage</div>
+                <div class="summary-value">${off ? '0.00' : data.avgVoltage.toFixed(2)}V</div>
+            </div>
+            <div class="summary-item">
+                <div class="summary-label">Avg SOC</div>
+                <div class="summary-value">${off ? '0' : Math.round(data.avgSOC)}%</div>
+            </div>
+            <div class="summary-item">
+                <div class="summary-label">Total Current</div>
+                <div class="summary-value">${off ? '0.00' : data.totalCurrent.toFixed(2)}A</div>
+            </div>
+            <div class="summary-item">
+                <div class="summary-label">Total Power</div>
+                <div class="summary-value">${off ? '0.00' : data.totalPower.toFixed(2)}W</div>
+            </div>`;
+    }
+
+    // ─────────────────────────────────────────────
+    // GRID KARTU BMS
+    // ─────────────────────────────────────────────
+    function socColor(soc) {
+        const hue = Math.round(soc * 1.2); // 0=merah(0°) → 50=biru(60°) → 100=hijau(120°)
+        return `hsl(${hue}, 85%, 50%)`;
+    }
+    function updateBMSGrid(bmsList) {
+        let html = '';
+        bmsList.forEach(bms => {
+            const cardClass   = bms.online ? 'bms-card' : 'bms-card offline';
+            const statusClass = bms.online ? 'bms-status' : 'bms-status offline';
+            const color = socColor(bms.soc);
+            // Label cycle berbeda per merk
+            const cycleLabel  = isZTE(bms) ? 'Battery Cycle' : 'Discharge Times';
+
+            html += `<div class="${cardClass}" onclick="openModal(${bms.index})">`;
+            html += `<div class="bms-header">
+                        <div class="bms-title">${bms.name || 'Alamat #' + bms.address}</div>
+                        <div class="${statusClass}"></div>
+                     </div>`;
+
+            if (bms.online) {
+                html += `<div class="soc-display">SOC: ${bms.soc}%</div>`;
+                html += `<div style="height:6px; background:#0f172a; border-radius:3px; overflow:hidden; margin:-4px 0 10px;">
+                            <div style="height:100%; width:${bms.soc}%; background:${color}; border-radius:3px; transition:width 0.4s ease;"></div>
+                         </div>`;
+                html += `<div class="info-row"><span>🔋 Voltage:</span><span class="info-value">${bms.voltage.toFixed(2)} V</span></div>`;
+                html += `<div class="info-row"><span>⚎ Current:</span><span class="info-value">${bms.current.toFixed(2)} A</span></div>`;
+                html += `<div class="info-row"><span>⚡ Power:</span><span class="info-value">${bms.power.toFixed(1)} W</span></div>`;
+                html += `<div class="info-row"><span>📊 Diff Cell:</span><span class="info-value">${bms.diffCell.toFixed ? bms.diffCell.toFixed(0) : bms.diffCell} mV</span></div>`;
+                html += `<div class="info-row"><span>⬇️ Min Cell:</span><span class="info-value">${bms.minCell.toFixed(3)} V</span></div>`;
+                html += `<div class="info-row"><span>⬆️ Max Cell:</span><span class="info-value">${bms.maxCell.toFixed(3)} V</span></div>`;
+                html += `<hr>`;
+                // Label cycle berbeda: ZTE = Battery Cycle, Huawei/Shoto = Discharge Times
+                html += `<div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:0.8em; color:#94a3b8;">
+                           <span>${cycleLabel}: ${bms.dischargeTimes}x</span>
+                           <span>&#128341; ${bms.lastUpdate}</span>
+                         </div>`;
+            } else {
+                html += `<div class="soc-display" style="color:#64748b;">OFFLINE</div>`;
+            }
+            html += `</div>`;
+        });
+        document.getElementById('bmsGrid').innerHTML = html;
+    }
+
+    // ─────────────────────────────────────────────
+    // MODAL
+    // ─────────────────────────────────────────────
+    function openModal(index) {
+        if (!currentData[index] || !currentData[index].online) {
+            alert("BMS Offline atau data belum tersedia.");
+            return;
+        }
+        activeBmsIndex = index;
+        const bms = currentData[index];
+        document.getElementById('modalTitle').innerHTML =
+            `Detail #${bms.address}${getMerkBadge(bms)}`;
+        document.getElementById('modal').style.display = 'block';
+        renderModal(bms);
+    }
+
+    function renderModal(data) {
+        if (!data || !data.cells) return;
+
+        // Cell voltage grid
+        let cellsHtml = '';
+        data.cells.forEach((v, i) => {
+            let bg = '';
+            if (v >= data.maxCell - 0.001) bg = 'background:#450a0a; border-color:#991b1b;';
+            if (v <= data.minCell + 0.001) bg = 'background:#064e3b; border-color:#065f46;';
+            cellsHtml += `
+                <div class="cell-item" style="${bg}">
+                    <span class="cell-num">CELL ${i+1}</span>
+                    <span class="cell-volt">${v.toFixed(3)}V</span>
+                </div>`;
+        });
+
+        // Pilih template berdasarkan merk
+        document.getElementById('modalBody').innerHTML = isZTE(data)
+            ? renderModalZTE(data, cellsHtml)
+            : renderModalHuaweiShoto(data, cellsHtml);
+    }
+
+    // ─────────────────────────────────────────────
+    // Template Modal ZTE
+    // ─────────────────────────────────────────────
+    function renderModalZTE(data, cellsHtml) {
+        return `
+            <div class="detail-soc">
+                <div class="detail-soc-large">${data.soc}%</div>
+                <div class="detail-title" style="margin-top:5px;">State of Charge</div>
+                <div style="color:#666;margin-top:5px;">Updated: ${data.lastUpdate}</div>
+            </div>
+
+            <div class="detail-two-column">
+                <div class="detail-card">
+                    <div class="detail-title">Discharge</div>
+                    <div class="detail-value-large">${data.dischargeAH} kWh</div>
+                    <div style="color:#666;margin-top:5px;">Cycle: ${data.dischargeTimes}x</div>
+                </div>
+                <div class="detail-card">
+                    <div class="detail-title">State of Health</div>
+                    <div class="detail-value-large">${data.soh}%</div>
+                    <div style="color:#666;margin-top:5px;">AVG Cell Temp: ${data.avgCellTemp}°C</div>
+                </div>
+            </div>
+
+            <div class="detail-card" style="margin-bottom:15px;">
+                <div class="detail-row"><span>Pack Voltage:</span><span><strong>${data.voltage.toFixed(2)} V</strong></span></div>
+                <div class="detail-row"><span>Current:</span><span><strong>${data.current.toFixed(2)} A</strong></span></div>
+                <div class="detail-row"><span>Bus Voltage:</span><span><strong>${data.busVoltage.toFixed(2)} V</strong></span></div>
+                <div class="detail-row"><span>Bus Current:</span><span><strong>${data.busCurrent.toFixed(2)} A</strong></span></div>
+                <div class="detail-row"><span>Power:</span><span><strong>${data.power.toFixed(2)} W</strong></span></div>
+                <div class="detail-row"><span>Min Cell Voltage:</span><span><strong>${data.minCell.toFixed(3)} V</strong> (Cell ${data.minCellIndex})</span></div>
+                <div class="detail-row"><span>Max Cell Voltage:</span><span><strong>${data.maxCell.toFixed(3)} V</strong> (Cell ${data.maxCellIndex})</span></div>
+                <div class="detail-row"><span>Voltage Difference:</span><span><strong>${data.diffCell.toFixed ? data.diffCell.toFixed(0) : data.diffCell} mV</strong></span></div>
+                <div class="detail-row"><span>Voltage Average:</span><span><strong>${data.cellAvg.toFixed(3)} V</strong></span></div>
+            </div>
+
+            <div class="detail-title" style="margin-top:10px;">Cell Voltages</div>
+            <div class="cell-grid">${cellsHtml}</div>
+            <br><br>
+
+            <div class="detail-card" style="margin-bottom:15px;">
+                <h2>Cell Temperature</h2>
+                <div class="detail-row"><span>Env Temp:</span><span><strong>${data.envTemp} °C</strong></span></div>
+                <div class="detail-row"><span>Temp 1:</span><span><strong>${data.temp1} °C</strong></span></div>
+                <div class="detail-row"><span>Temp 2:</span><span><strong>${data.temp2} °C</strong></span></div>
+                <div class="detail-row"><span>Temp 3:</span><span><strong>${data.temp3} °C</strong></span></div>
+                <div class="detail-row"><span>Temp 4:</span><span><strong>${data.temp4} °C</strong></span></div>
+                <div class="detail-row"><span>Min Cell Temp:</span><span><strong>${data.minCellTemp} °C</strong></span></div>
+                <div class="detail-row"><span>Max Cell Temp:</span><span><strong>${data.maxCellTemp} °C</strong></span></div>
+                <div class="detail-row"><span>Avg Cell Temp:</span><span><strong>${data.avgCellTemp} °C</strong></span></div>
+            </div>`;
+        // Discharge & Charge Limit sengaja tidak ditampilkan untuk ZTE
+    }
+
+    // ─────────────────────────────────────────────
+    // Template Modal Huawei / Shoto
+    // ─────────────────────────────────────────────
+    function renderModalHuaweiShoto(data, cellsHtml) {
+        return `
+            <div class="detail-soc">
+                <div class="detail-soc-large">${data.soc}%</div>
+                <div class="detail-title" style="margin-top:5px;">State of Charge</div>
+                <div style="color:#666;margin-top:5px;">Updated: ${data.lastUpdate}</div>
+            </div>
+
+            <div class="detail-two-column">
+                <div class="detail-card">
+                    <div class="detail-title">Discharge Ah</div>
+                    <div class="detail-value-large">${data.dischargeAH} Ah</div>
+                    <div style="color:#666;margin-top:5px;">Times: ${data.dischargeTimes}x</div>
+                </div>
+                <div class="detail-card">
+                    <div class="detail-title">State of Health</div>
+                    <div class="detail-value-large">${data.soh}%</div>
+                    <div style="color:#666;margin-top:5px;">AVG Cell Temp: ${data.avgCellTemp}°C</div>
+                </div>
+            </div>
+
+            <div class="detail-card" style="margin-bottom:15px;">
+                <div class="detail-row"><span>Pack Voltage:</span><span><strong>${data.voltage.toFixed(2)} V</strong></span></div>
+                <div class="detail-row"><span>Bus Voltage:</span><span><strong>${data.busVoltage.toFixed(2)} V</strong></span></div>
+                <div class="detail-row"><span>Current:</span><span><strong>${data.current.toFixed(2)} A</strong></span></div>
+                <div class="detail-row"><span>Power:</span><span><strong>${data.power.toFixed(2)} W</strong></span></div>
+                <div class="detail-row"><span>Min Cell Voltage:</span><span><strong>${data.minCell.toFixed(3)} V</strong> (Cell ${data.minCellIndex})</span></div>
+                <div class="detail-row"><span>Max Cell Voltage:</span><span><strong>${data.maxCell.toFixed(3)} V</strong> (Cell ${data.maxCellIndex})</span></div>
+                <div class="detail-row"><span>Voltage Difference:</span><span><strong>${data.diffCell.toFixed ? data.diffCell.toFixed(0) : data.diffCell} mV</strong></span></div>
+                <div class="detail-row"><span>Voltage Average:</span><span><strong>${data.cellAvg.toFixed(3)} V</strong></span></div>
+            </div>
+
+            <div class="detail-title" style="margin-top:10px;">Cell Voltages</div>
+            <div class="cell-grid">${cellsHtml}</div>
+            <br><br>
+
+            <div class="detail-card" style="margin-bottom:15px;">
+                <h2>Cell Temperature</h2>
+                <div class="detail-row"><span>Min Cell Temp:</span><span><strong>${data.minCellTemp} °C</strong></span></div>
+                <div class="detail-row"><span>Max Cell Temp:</span><span><strong>${data.maxCellTemp} °C</strong></span></div>
+                <div class="detail-row"><span>Avg Cell Temp:</span><span><strong>${data.avgCellTemp} °C</strong></span></div>
+            </div>
+            <br>
+            <div class="detail-card" style="margin-bottom:15px;">
+                <h2>Discharge &amp; Charge Limit</h2>
+                <div class="detail-row"><span>Discharge:</span><span><strong>${data.dischargeLimit} A</strong></span></div>
+                <div class="detail-row"><span>Charge:</span><span><strong>${data.chargeLimit} A</strong></span></div>
+            </div>`;
+    }
+
+    function closeModal() {
+        document.getElementById('modal').style.display = 'none';
+        activeBmsIndex = -1;
+    }
+
+    window.onclick = e => { if (e.target.className === 'modal') closeModal(); };
+</script>
+</body>
+</html>
