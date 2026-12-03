@@ -110,14 +110,12 @@
         .chip { display: inline-block; margin: 2px; padding: 3px 8px; border-radius: 6px; font-size: 0.75em; background: #7f1d1d; color: #fecaca; }
         .chip-info { background: #1e3a8a; color: #bfdbfe; }
 
-        .client-bar { text-align: center; margin: -8px 0 18px; color: #94a3b8; font-size: 0.95em; }
-        .client-bar b { color: #fff; }
         .btn-ganti { margin-left: 8px; padding: 5px 12px; border: 1px solid #334155; border-radius: 14px; background: #1e293b; color: #00ffff; cursor: pointer; font-size: 0.85em; }
         .btn-ganti:hover { border-color: #00ffff; }
         .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-        .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 14px; background: #334155; font-size: 12px; cursor: pointer; color: #fff; }
-        .chip:hover { background: #0e7490; }
-        .chip .x { color: #fca5a5; font-weight: bold; }
+        .klien-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 14px; background: #334155; font-size: 12px; cursor: pointer; color: #fff; }
+        .klien-chip:hover { background: #0e7490; }
+        .klien-chip .x { color: #fca5a5; font-weight: bold; }
 
         .footer { text-align: center; padding: 25px; margin-top: 40px; border-top: 1px solid #334155; color: #94a3b8; }
         .footer-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 20px; margin-top: 15px; }
@@ -210,8 +208,8 @@
     // ─────────────────────────────────────────────
     // KAMUS MODEL & BIT (sama dengan firmware ESP32 slot & BMS simulator)
     // ─────────────────────────────────────────────
-    const MODELS = {1:'Huawei 100Ah ESM48100B1/U2 (15 cell)', 2:'Shoto', 3:'ZTE', 4:'Huawei 150Ah ESM48150B1 (11 cell)', 5:'Huawei Auto (100Ah/150Ah dari kapasitas)'};
-    const MODEL_SHORT = {1:'Huawei 100Ah', 2:'Shoto', 3:'ZTE', 4:'Huawei 150Ah', 5:'Huawei Auto'};
+    const MODELS = {1:'Huawei Auto (100Ah/150Ah dari kapasitas)', 2:'Shoto', 3:'ZTE', 4:'Huawei 100Ah ESM48100B1/U2 (15 cell)', 5:'Huawei 150Ah ESM48150B1 (11 cell)'};
+    const MODEL_SHORT = {1:'Huawei Auto', 2:'Shoto', 3:'ZTE', 4:'Huawei 100Ah', 5:'Huawei 150Ah'};
     const STATE_NAME = {0:'Charge', 1:'Discharge', 2:'Full'};
     const FAULT_TITLES = ['Critical Fault (0x0046)', 'Cell Fault (0x0047)', 'Protection (0x0048)', 'Alarm (0x0049)', 'BMS State (0x004A)'];
     const CELL16 = (suf) => Array.from({length:16}, (_, i) => 'Cell ' + (i+1) + ' ' + suf);
@@ -246,7 +244,7 @@
     }
     // Huawei Auto: tampilkan kapasitas yang terdeteksi, contoh "Huawei 150Ah (Auto)"
     function modelTag(b) {
-        if (b.model === 5 && b.batteryCapacity) return 'Huawei ' + b.batteryCapacity + 'Ah (Auto)';
+        if (b.model === 1 && b.batteryCapacity) return 'Huawei ' + b.batteryCapacity + 'Ah (Auto)';
         return MODEL_SHORT[b.model] || b.modelName || '';
     }
     function hasAlarm(b) {
@@ -352,7 +350,7 @@
         document.getElementById('nameHistoryWrap').style.display = list.length ? 'block' : 'none';
         list.forEach(n => {
             const c = document.createElement('span');
-            c.className = 'chip';
+            c.className = 'klien-chip';
             c.onclick = () => { document.getElementById('inputMqttName').value = n; startMonitoring(); };
             c.appendChild(document.createTextNode(n));
             const x = document.createElement('span');
@@ -401,7 +399,6 @@
     function mulaiKlien(n) {
         mqttName = n;
         document.getElementById('display-client-name').textContent = mqttName;
-        document.getElementById('top-client-name').textContent = mqttName;
 
         // Putus koneksi lama dulu (tanpa memicu sambung ulang otomatis)
         if (client) {
