@@ -8,14 +8,14 @@
     <meta name="author" content="Teguh Sakura (teguh.sakura@yahoo.com)">
     <meta name="description" content="Dashboard BMS Monitoring real-time for Huawei, Shoto and ZTE">
 
-    <script src="./mqttws31.min.js"></script>
+    <script src="[./mqttws31.min.js](https://teguhsakura.github.io/bmsmon/mqttws31.min.js)"></script>
     <script>
         // Cadangan: kalau mqttws31.min.js tidak ada di folder yang sama, ambil dari CDN
         if (typeof Paho === 'undefined') {
             document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"><\/script>');
         }
     </script>
-    <link rel="icon" type="image/png" href="./icons/icon-192x192.png">
+    <link rel="icon" type="image/png" href="[./icons/icon-192x192.png](https://teguhsakura.github.io/bmsmon/icons/icon-192x192.png)">
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -57,6 +57,37 @@
         .info-value { color: #fff; font-weight: 600; }
         .cycle-info { font-size: 0.8em; color: #94a3b8; margin-top: 10px; text-align: center; }
         .update-time { font-size: 0.7em; color: #64748b; text-align: center; margin-top: 5px; }
+
+        /* Toggle tampilan Tabel / Kartu */
+        .view-toggle { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 12px; }
+        .view-toggle button { padding: 8px 14px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #94a3b8; cursor: pointer; font-size: 0.9em; font-weight: 600; }
+        .view-toggle button.active { background: #0e7490; color: #fff; border-color: #0e7490; }
+
+        /* Tampilan Tabel (enak untuk HP: banyak baterai sekaligus) */
+        .bms-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; }
+        table.bms-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        table.bms-table th, table.bms-table td { padding: 10px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1e293b; }
+        table.bms-table th { color: #94a3b8; font-size: 0.78em; font-weight: 600; position: sticky; top: 0; background: #0f172a; z-index: 1; }
+        table.bms-table th:first-child, table.bms-table td:first-child { text-align: left; }
+        table.bms-table tr.brow { cursor: pointer; }
+        table.bms-table tr.brow:hover td { background: #1e293b; }
+        table.bms-table tr.off td { opacity: 0.55; }
+        .bms-table .nm { color: #00ffff; font-weight: 600; }
+        .bms-table .sub { color: #64748b; font-size: 0.85em; }
+        .bms-table .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-left: 6px; vertical-align: middle; }
+        .bms-table .dot.off { background: #ef4444; }
+        .bms-table .warn { color: #fca5a5; }
+        .bms-table .socwrap { min-width: 72px; }
+        .bms-table .socbar { height: 5px; background: #0f172a; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+        .bms-table .socbar > div { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+        table.bms-table thead th { background: #1f2a3b; color: #cbd5e1; border-bottom: 2px solid #3b4b63; }
+        table.bms-table tbody tr:nth-child(even) td { background: rgba(148,163,184,.055); }
+        .bms-table .tbatt { display: inline-flex; align-items: center; }
+        .bms-table .tbatt-body { position: relative; width: 118px; height: 24px; border-radius: 5px; padding: 2px; overflow: hidden; background: linear-gradient(180deg,#0b0f19,#161d2e 55%,#090d16); border: 1.5px solid #64748b; box-shadow: inset 0 2px 4px rgba(0,0,0,.8); }
+        .bms-table .tbatt-body::after { content:''; position:absolute; inset:0 0 auto 0; height:46%; background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.02)); border-radius:4px 4px 0 0; pointer-events:none; }
+        .bms-table .tbatt-fill { display:block; height:100%; border-radius:3px; transition:width .4s ease; }
+        .bms-table .tbatt-txt { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.95); }
+        .bms-table .tbatt-cap { width:5px; height:12px; margin-left:1px; border-radius:0 2px 2px 0; background:linear-gradient(180deg,#f1f5f9,#94a3b8 50%,#475569); border:1px solid #334155; border-left:none; }
 
         .btn-primary {
             width: 100%; padding: 16px; font-size: 18px; font-weight: 800;
@@ -129,7 +160,7 @@
     
         /* Desktop lebar (HD ke atas): popup detail dibagi 3-4 kolom supaya tanpa scroll */
         @media (min-width: 1100px) {
-            #modal .modal-content { max-width: 1500px; width: 96%; max-height: 96vh; margin: 2vh auto; }
+            #modal .modal-content { max-width: 1300px; width: 96%; max-height: 96vh; margin: 2vh auto; }
             #modal .modal-header { padding: 10px 15px; }
             #modal .modal-body { padding: 12px; }
             .mflow { column-count: 3; column-gap: 12px; }
@@ -140,8 +171,8 @@
             .mflow .detail-two-column .detail-card { margin-bottom: 0; }
             .mflow .detail-card { padding: 8px 10px; margin-bottom: 10px; }
             .mflow .detail-card h2 { font-size: 0.95rem; margin-bottom: 6px; }
-            .mflow .detail-row { padding: 3px 6px; font-size: 0.8em; }
-            .mflow .detail-row span:first-child { white-space: nowrap; }
+            .mflow .detail-row { padding: 3px 6px; font-size: 0.8em; flex-wrap: wrap; }
+            .mflow .detail-row span:first-child { white-space: normal; }
             .mflow .cell-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; }
             .mflow .cell-item { padding: 4px; }
         }
@@ -181,13 +212,18 @@
             <div class="summary-item"><div class="summary-label">Total Power</div><div class="summary-value">-</div></div>
         </div>
     </div>
+    <div class="view-toggle" id="viewToggle">
+        <button type="button" data-view="card" onclick="setViewMode('card')">▦ Card</button>
+        <button type="button" data-view="table" onclick="setViewMode('table')">☰ Table</button>
+    </div>
     <div id="bmsGrid" class="bms-grid"></div>
+    <div id="bmsTableWrap" class="bms-table-wrap" style="display:none"></div>
     <br><br>
     <div class="card">
         <div class="summary-grid">
             <div class="summary-item"><div class="summary-label">Device IP</div><span id="display-ip">---</span></div>
             <div class="summary-item"><div class="summary-label">WiFi Signal</div><span id="display-wifi">---</span></div>
-            <div class="summary-item"><div class="summary-label">Jam Alat <span id="display-tz"></span></div><span id="display-time">---</span></div>
+            <div class="summary-item"><div class="summary-label">Device Time <span id="display-tz"></span></div><span id="display-time">---</span></div>
         </div>
     </div>
 </div>
@@ -219,8 +255,11 @@
 
 <script>
 
-    let currentData    = [];
-    let activeBmsIndex = -1;
+    let currentData    = [];     // array baterai (disusun dari batBySlot, urut slot)
+    let viewMode       = 'card'; // 'card' | 'table' (diisi dari localStorage saat start)
+    let batBySlot      = {};     // slot -> objek baterai (karena publish per-baterai)
+    let slotTimers     = {};     // slot -> timer auto-hapus bila berhenti kirim
+    let activeSlot     = null;   // slot yang modalnya sedang dibuka
     let client;
     let mqttName       = "";
 
@@ -234,8 +273,8 @@
     // ─────────────────────────────────────────────
     // KAMUS MODEL & BIT (sama dengan firmware ESP32 slot & BMS simulator)
     // ─────────────────────────────────────────────
-    const MODELS = {1:'Huawei Auto (100Ah/150Ah dari kapasitas)', 2:'Shoto', 3:'ZTE otomatis (R311 / R321 / FB100B3)', 4:'Huawei 100Ah ESM48100B1/U2 (15 cell)', 5:'Huawei 150Ah ESM48150B1 (11 cell)', 6:'ZTE R311', 7:'ZTE R321 / FB100B3'};
-    const MODEL_SHORT = {1:'Huawei Auto', 2:'Shoto', 3:'ZTE', 4:'Huawei 100Ah', 5:'Huawei 150Ah', 6:'ZTE R311', 7:'ZTE R321'};
+    const MODELS = {1:'Huawei Auto (100Ah/150Ah dari kapasitas)', 2:'Shoto SmartLi', 3:'ZTE otomatis (R311 / R321 / FB100B3)', 4:'Huawei 100Ah ESM48100B1/U2 (15 cell)', 5:'Huawei 150Ah ESM48150B1 (11 cell)', 6:'ZTE R311', 7:'ZTE R321 / FB100B3'};
+    const MODEL_SHORT = {1:'Huawei Auto', 2:'Shoto SmartLi', 3:'ZTE', 4:'Huawei 100Ah', 5:'Huawei 150Ah', 6:'ZTE R311', 7:'ZTE R321'};
     const STATE_NAME = {0:'Charge', 1:'Discharge', 2:'Full'};
     const FAULT_TITLES = ['Critical Fault (0x0046)', 'Cell Fault (0x0047)', 'Protection (0x0048)', 'Alarm (0x0049)', 'BMS State (0x004A)'];
     const CELL16 = (suf) => Array.from({length:16}, (_, i) => 'Cell ' + (i+1) + ' ' + suf);
@@ -289,7 +328,7 @@
     }
     function getMerkBadge(d) {
         if (isZTE(d))   return '<span class="merk-badge merk-zte">ZTE' + (d.zte ? ' ' + d.zte : '') + '</span>';
-        if (isShoto(d)) return '<span class="merk-badge merk-shoto">Shoto</span>';
+        if (isShoto(d)) return '<span class="merk-badge merk-shoto">Shoto SmartLi</span>';
         return '<span class="merk-badge merk-huawei">' + (MODEL_SHORT[d.model] || 'Huawei') + '</span>';
     }
     // Huawei 0x000A: 0=Charge 1=Discharge 2=Full. Saat tanpa beban BMS tetap lapor 1
@@ -417,11 +456,14 @@
 
     // Kosongkan tampilan saat pindah ke klien lain
     function resetTampilan() {
+        Object.keys(slotTimers).forEach(k => clearTimeout(slotTimers[k]));
+        batBySlot = {}; slotTimers = {}; activeSlot = null;
         currentData = [];
         lastDataMs = 0;
         closeModal();
         updateSummary(null);
         document.getElementById('bmsGrid').innerHTML = '';
+        document.getElementById('bmsTableWrap').innerHTML = '';
         ['display-ip', 'display-wifi', 'display-time'].forEach(id => document.getElementById(id).textContent = '---');
         document.getElementById('display-tz').textContent = '';
     }
@@ -482,10 +524,14 @@
     }
 
     function onConnect() {
-        const topic = mqttName + "/alldata";
-        client.subscribe(topic);
-        console.log("Connected & subscribed to: " + topic);
-        if (!lastDataMs) setStatus('✅ Terhubung ke broker, menunggu data dari alat... (topik: ' + topic + ')', '#6ee7b7');
+        const tAll = mqttName + "/alldata";   // format lama (satu JSON semua baterai)
+        const tBat = mqttName + "/bat/#";     // format baru (per-baterai)
+        const tDev = mqttName + "/device";
+        client.subscribe(tAll);
+        client.subscribe(tBat);
+        client.subscribe(tDev);
+        console.log("Subscribed: " + tAll + " , " + tBat + " , " + tDev);
+        if (!lastDataMs) setStatus('✅ Terhubung ke broker, menunggu data dari alat...', '#6ee7b7');
     }
 
     function onConnectionLost(resp) {
@@ -498,23 +544,93 @@
     }
 
     function onMessageArrived(message) {
-        try {
-            const data = JSON.parse(message.payloadString);
-            lastDataMs = Date.now();
-            setStatus('');   // data normal -> status disembunyikan (jam update sudah ada di tiap kartu)
-            currentData = data.bmsList || [];
-            currentData.forEach(bersihkanData);
-            updateSummary(data.summary);
-            updateBMSGrid(currentData);
-            updateDevice(data);
+        const topic = message.destinationName || "";
+        const payload = message.payloadString;
 
-            if (activeBmsIndex !== -1 && currentData[activeBmsIndex]) {
-                renderModal(currentData[activeBmsIndex]);
-            }
-        } catch (e) {
-            console.error("Error parsing MQTT JSON:", e);
-            setStatus('❌ Data diterima tapi gagal dibaca: ' + e.message, '#f87171');
+        // 0) Format LAMA: satu JSON berisi SEMUA baterai (<klien>/alldata)
+        if (topic === mqttName + "/alldata") {
+            try { applyAllData(JSON.parse(payload)); ingatMode('all'); }
+            catch (e) { console.error("alldata JSON error:", e); setStatus('❌ Data gagal dibaca: ' + e.message, '#f87171'); }
+            return;
         }
+
+        // 1) Format BARU - ringkasan + info perangkat (<klien>/device)
+        if (topic === mqttName + "/device") {
+            try {
+                const d = JSON.parse(payload);
+                updateSummary(d.summary);
+                updateDevice(d);
+                lastDataMs = Date.now();
+                setStatus('');
+                ingatMode('perbat');
+            } catch (e) { console.error("Device JSON error:", e); }
+            return;
+        }
+
+        // 2) Pesan per-baterai: <klien>/bat/<slot>
+        const mm = topic.match(/\/bat\/(\d+)$/);
+        if (!mm) return;
+        const slot = mm[1];
+
+        // Payload kosong (retained dihapus firmware) -> hapus slot
+        if (!payload || payload.trim() === '') {
+            delete batBySlot[slot];
+            if (slotTimers[slot]) { clearTimeout(slotTimers[slot]); delete slotTimers[slot]; }
+            if (activeSlot === slot) closeModal();
+            rebuildAndRender();
+            return;
+        }
+
+        try {
+            const b = JSON.parse(payload);
+            bersihkanData(b);
+            batBySlot[slot] = b;
+            lastDataMs = Date.now();
+            setStatus('');
+            ingatMode('perbat');
+            if (slotTimers[slot]) clearTimeout(slotTimers[slot]);
+            slotTimers[slot] = setTimeout(() => {       // hapus kartu kalau 75 detik tak ada kiriman (jaring pengaman; MQTT ngadat sesaat tak langsung mengosongkan)
+                delete batBySlot[slot];
+                delete slotTimers[slot];
+                if (activeSlot === slot) closeModal();
+                rebuildAndRender();
+            }, 75000);
+            rebuildAndRender();
+        } catch (e) {
+            console.error("Battery JSON error:", e);
+        }
+    }
+
+    // Susun ulang array dari batBySlot (urut slot) lalu render kartu + modal
+    function rebuildAndRender() {
+        currentData = Object.keys(batBySlot)
+            .map(k => batBySlot[k])
+            .sort((a, b) => (a.slot || 0) - (b.slot || 0));
+        renderView();
+        if (activeSlot !== null && batBySlot[activeSlot]) renderModal(batBySlot[activeSlot]);
+    }
+
+    // Format LAMA: snapshot penuh -> bangun ulang batBySlot dari bmsList (auto-handle baterai hilang)
+    function applyAllData(data) {
+        Object.keys(slotTimers).forEach(k => clearTimeout(slotTimers[k]));
+        slotTimers = {};
+        batBySlot = {};
+        (data.bmsList || []).forEach(b => {
+            bersihkanData(b);
+            const slot = String(b.slot != null ? b.slot : b.index);
+            batBySlot[slot] = b;
+        });
+        if (data.summary) updateSummary(data.summary);
+        updateDevice(data);
+        lastDataMs = Date.now();
+        setStatus('');
+        rebuildAndRender();
+    }
+
+    // Ingat format data per nama klien (disimpan di browser), supaya refresh langsung tahu
+    function ingatMode(mode) {
+        if (!mqttName) return;
+        try { localStorage.setItem('bmsmon_mode_' + mqttName, mode); } catch (e) {}
     }
 
     // Device IP & WiFi: firmware baru kirim di "device",
@@ -577,7 +693,7 @@
             const statusClass = bms.online ? 'bms-status' : 'bms-status offline';
             const cycleLabel  = isZTE(bms) ? 'Battery Cycle' : 'Discharge Times';
 
-            html += `<div class="${cardClass}" onclick="openModal(${bms.index})">`;
+            html += `<div class="${cardClass}" onclick="openModal('${bms.slot}')">`;
             html += `<div class="bms-header">
                         <div class="bms-title">${escHtml(bms.name || 'Alamat #' + bms.address)}</div>
                         <div class="${statusClass}"></div>
@@ -623,15 +739,80 @@
     }
 
     // ─────────────────────────────────────────────
+    // TAMPILAN: TABEL / KARTU (toggle, pilihan disimpan di browser)
+    // ─────────────────────────────────────────────
+    function renderView() {
+        const grid = document.getElementById('bmsGrid');
+        const tbl  = document.getElementById('bmsTableWrap');
+        document.querySelectorAll('#viewToggle button').forEach(b =>
+            b.classList.toggle('active', b.dataset.view === viewMode));
+        if (viewMode === 'table') {
+            grid.style.display = 'none';
+            tbl.style.display  = '';
+            updateBMSTable(currentData);
+        } else {
+            tbl.style.display  = 'none';
+            grid.style.display = '';
+            updateBMSGrid(currentData);
+        }
+    }
+
+    function setViewMode(mode) {
+        viewMode = (mode === 'table') ? 'table' : 'card';
+        simpanLS('bmsmon_view', viewMode);
+        renderView();
+    }
+
+    function updateBMSTable(bmsList) {
+        const wrap = document.getElementById('bmsTableWrap');
+        if (!bmsList.length) {
+            wrap.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">Belum ada baterai aktif di alat.</div>';
+            return;
+        }
+        let rows = '';
+        bmsList.forEach(bms => {
+            const nama = escHtml(bms.name || 'Alamat #' + bms.address);
+            const sub  = (typeof bms.model === 'number')
+                ? (modelTag(bms) + (bms.address ? ' #' + bms.address : ''))
+                : ('Alamat ' + bms.address);
+            if (bms.online) {
+                const alarm = hasAlarm(bms);
+                const color = socColor(bms.soc);
+                rows += `<tr class="brow" onclick="openModal('${bms.slot}')">
+                    <td><div class="nm">${nama}<span class="dot"></span></div><div class="sub">${sub}</div></td>
+                    <td><span class="tbatt"><span class="tbatt-body"><span class="tbatt-fill" style="width:${bms.soc}%;background:${bms.soc>70?'linear-gradient(180deg,#6ee7b7,#10b981 50%,#047857)':bms.soc>30?'linear-gradient(180deg,#fde047,#eab308 50%,#a16207)':'linear-gradient(180deg,#fca5a5,#ef4444 50%,#991b1b)'}"></span><span class="tbatt-txt">${bms.soc}%</span></span><span class="tbatt-cap"></span></span></td>
+                    <td style="color:#38e8ff;font-weight:700">${bms.voltage.toFixed(2)} V</td>
+                    <td style="color:${bms.current>=0?'#34ff8f':'#fb923c'};font-weight:700">${bms.current.toFixed(2)} A</td>
+                    <td style="color:#fbbf24;font-weight:700">${bms.power.toFixed(1)} W</td>
+                    <td class="${bms.diffCell >= 50 ? 'warn' : ''}">${bms.diffCell} mV</td>
+                    <td>${bms.minCell.toFixed(3)} / ${bms.maxCell.toFixed(3)}</td>
+                    <td>${alarm ? '<span class="warn">⚠ Alarm</span>' : '✅'}</td>
+                    <td class="sub">${bms.lastUpdate || '-'}</td>
+                </tr>`;
+            } else {
+                rows += `<tr class="brow off" onclick="openModal('${bms.slot}')">
+                    <td><div class="nm">${nama}<span class="dot off"></span></div><div class="sub">Alamat ${bms.address}</div></td>
+                    <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>OFFLINE</td><td class="sub">-</td>
+                </tr>`;
+            }
+        });
+        wrap.innerHTML = `<table class="bms-table">
+            <thead><tr>
+                <th>Battery</th><th>SOC</th><th>Voltage</th><th>Current</th><th>Power</th>
+                <th>Diff</th><th>Min/Max Cell (V)</th><th>Status</th><th>Update</th>
+            </tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    // ─────────────────────────────────────────────
     // MODAL
     // ─────────────────────────────────────────────
-    function openModal(index) {
-        if (!currentData[index] || !currentData[index].online) {
+    function openModal(slot) {
+        const bms = batBySlot[slot];
+        if (!bms || !bms.online) {
             alert("BMS Offline atau data belum tersedia.");
             return;
         }
-        activeBmsIndex = index;
-        const bms = currentData[index];
+        activeSlot = slot;
         document.getElementById('modalTitle').innerHTML = `Detail #${bms.address}${getMerkBadge(bms)}`;
         document.getElementById('modal').style.display = 'block';
         renderModal(bms);
@@ -881,7 +1062,7 @@
 
     function closeModal() {
         document.getElementById('modal').style.display = 'none';
-        activeBmsIndex = -1;
+        activeSlot = null;
     }
 
     // Enter di kotak nama klien = Mulai Monitoring
@@ -918,6 +1099,10 @@
         if (e.target.id === 'mqttNameModal') { if (mqttName) batalGanti(); return; }
         if (e.target.className === 'modal') closeModal();
     };
+
+    // Ambil pilihan tampilan (Tabel/Kartu) tersimpan & pasang tombol aktif
+    viewMode = (ambilLS('bmsmon_view', 'card') === 'table') ? 'table' : 'card';
+    renderView();
 </script>
 </body>
 </html>
